@@ -1,0 +1,93 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install sdl2
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build -j
+      - run: cd build && zip -r ../oids-macos.zip oids.app
+      - uses: actions/upload-artifact@v4
+        with: { name: oids-macos, path: oids-macos.zip }
+
+  windows-msvc:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - run: vcpkg install sdl2:x64-windows
+      - run: cmake -S . -B build -A x64 -DCMAKE_TOOLCHAIN_FILE="$env:VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+      - run: cmake --build build --config Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oids-windows-msvc
+          path: |
+            build/Release/oids.exe
+            build/Release/SDL2.dll
+
+  windows-mingw:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y mingw-w64 cmake
+      - run: |
+          curl -sSL -o sdl.tgz https://github.com/libsdl-org/SDL/releases/download/release-2.32.10/SDL2-devel-2.32.10-mingw.tar.gz
+          mkdir sdl && tar -xzf sdl.tgz -C sdl
+      - run: |
+          cmake -S . -B build-win -DCMAKE_TOOLCHAIN_FILE=cmake/mingw-w64-x86_64.cmake \
+                -DSDL2_DIR=$PWD/sdl/SDL2-2.32.10/x86_64-w64-mingw32/lib/cmake/SDL2 -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-win -j
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oids-windows-mingw
+          path: |
+            build-win/oids.exe
+            build-win/SDL2.dll
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mymindstorm/setup-emsdk@v14
+      - run: emcmake cmake -S . -B build-web -DCMAKE_BUILD_TYPE=Release && cmake --build build-web -j
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oids-web
+          path: |
+            build-web/oids.html
+            build-web/oids.js
+            build-web/oids.wasm
+      # Site for GitHub Pages: only the three web files, oids.html as index.
+      # Never add an OIDS_PRELOAD build here — it would publish the game data.
+      - run: |
+          mkdir site
+          cp build-web/oids.js build-web/oids.wasm site/
+          cp build-web/oids.html site/index.html
+          touch site/.nojekyll
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+
+  pages:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: web
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4

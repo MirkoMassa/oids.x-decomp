@@ -1,0 +1,7 @@
+build*/
+*.bmp
+.DS_Store
+third_party/
+# Decompiled output of the original (copyrighted) executable — regenerate
+# locally with re/tools (see re/NOTES.md); never publish it.
+re/decomp/

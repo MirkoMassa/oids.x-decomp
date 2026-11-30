@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OIDS.X</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #ccc; font: 15px/1.5 -apple-system, Segoe UI, sans-serif; }
+  #canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+  #picker { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+  #picker > div { max-width: 34em; padding: 2em; border: 1px solid #444; border-radius: 8px; background: #111; }
+  #picker h1 { margin: 0 0 .5em; color: #fff; font-size: 1.4em; }
+  #picker label { display: inline-block; margin-top: 1em; padding: .6em 1.2em; border-radius: 6px; background: #2b5bd7; color: #fff; cursor: pointer; }
+  #picker input { display: none; }
+  #status { margin-top: 1em; color: #9ab; min-height: 1.5em; }
+  code { color: #fff; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+<div id="picker"><div>
+  <h1>OIDS.X</h1>
+  <p>This is a native port of OIDS.X 10.0.4. It needs the game files from your own copy of OIDS.X.</p>
+  <p>Choose the <code>OIDS.X</code> folder that contains <code>OIDS.X.app</code> and <code>Galaxies</code>.
+     The files stay in this browser tab; nothing is uploaded.</p>
+  <label>Choose OIDS.X folder…<input id="dir" type="file" webkitdirectory directory multiple></label>
+  <div id="status"></div>
+</div></div>
+<script>
+var statusEl = document.getElementById('status');
+var Module = {
+  canvas: document.getElementById('canvas'),
+  print: function (t) { console.log(t); },
+  printErr: function (t) { console.warn(t); },
+  onRuntimeInitialized: function () {
+    // A personal build may have the files packaged in (-DOIDS_PRELOAD=...).
+    if (FS.analyzePath('/data/OIDS.X.app').exists) start();
+  }
+};
+var NEEDED = [/^OIDS\.X\.app\/Contents\/MacOS\/(OIDS\.X|OIDS\.LIB)$/,
+              /^OIDS\.X\.app\/Contents\/Resources\/(graphics|OIDS\.X\.rsrc)$/,
+              /^Galaxies\/[^\/]+$/];
+function start() {
+  document.getElementById('picker').style.display = 'none';
+  Module.canvas.focus();
+  Module.callMain(['/data']);
+}
+document.getElementById('dir').addEventListener('change', async function (ev) {
+  var files = Array.from(ev.target.files), n = 0;
+  statusEl.textContent = 'Reading files…';
+  for (var f of files) {
+    var rel = f.webkitRelativePath.split('/').slice(1).join('/');   // drop the chosen folder name
+    if (!NEEDED.some(function (re) { return re.test(rel); })) continue;
+    var buf = new Uint8Array(await f.arrayBuffer());
+    var path = '/data/' + rel;
+    FS.mkdirTree(path.substring(0, path.lastIndexOf('/')));
+    FS.writeFile(path, buf);
+    n++;
+  }
+  if (!FS.analyzePath('/data/OIDS.X.app/Contents/MacOS/OIDS.X').exists) {
+    statusEl.textContent = 'That folder does not contain OIDS.X.app — please choose the OIDS.X folder.';
+    return;
+  }
+  statusEl.textContent = 'Loaded ' + n + ' files. Starting…';
+  start();
+});
+</script>
+{{{ SCRIPT }}}
+</body>
+</html>
