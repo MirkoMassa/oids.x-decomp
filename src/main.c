@@ -50,14 +50,25 @@ static void find_data(int argc, char **argv)
     const char *env = getenv("OIDS_DIR");
     if (env && try_root(env)) return;
     if (try_root("/data")) return;      /* browser build: user's files are mounted here */
+    /* Walk up from the executable's folder by trimming path components
+       (not "..": a missing folder such as an empty bundle's Resources
+       would make every "../" lookup fail). */
     char *base = SDL_GetBasePath();
-    const char *rel[] = { "", "..", "../..", "../../..", "../../../..", "../../../../.." };
-    for (size_t i = 0; base && i < sizeof rel / sizeof rel[0]; i++) {
+    if (base) {
         char p[1024];
-        snprintf(p, sizeof p, "%s%s", base, rel[i]);
-        if (try_root(p)) { SDL_free(base); return; }
+        snprintf(p, sizeof p, "%s", base);
+        SDL_free(base);
+        for (int up = 0; up < 6; up++) {
+            size_t n = strlen(p);
+            while (n > 1 && (p[n - 1] == '/' || p[n - 1] == '\\')) p[--n] = 0;
+            if (try_root(p)) return;
+            char *cut = strrchr(p, '/');
+            char *cut2 = strrchr(p, '\\');
+            if (cut2 > cut) cut = cut2;
+            if (!cut || cut == p) break;
+            *cut = 0;
+        }
     }
-    SDL_free(base);
     if (try_root(".") || try_root("..")) return;
     SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "OIDS.X",
         "Cannot find the original OIDS.X folder.\n\n"
